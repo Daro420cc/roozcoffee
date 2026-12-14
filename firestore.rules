@@ -1,0 +1,271 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Connection check endpoint (non-PII, read-only single document)
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // --- Global Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function hasVerifiedEmail() {
+      return isEmailVerified() &&
+        'email' in request.auth.token &&
+        request.auth.token.email is string;
+    }
+
+    function normalizedEmailKey() {
+      return request.auth.token.email.lower().replace('[^a-z0-9_-]', '_');
+    }
+
+    function isAdmin() {
+      return isEmailVerified() && (
+        (hasVerifiedEmail() && request.auth.token.email.lower() == 'ndaro0761@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function staffRecordExists() {
+      return hasVerifiedEmail() &&
+        exists(/databases/$(database)/documents/staff/$(normalizedEmailKey()));
+    }
+
+    function staffRecord() {
+      return get(/databases/$(database)/documents/staff/$(normalizedEmailKey())).data;
+    }
+
+    function isActiveStaff() {
+      return staffRecordExists() && staffRecord().active == true;
+    }
+
+    function isAdminOrManager() {
+      return isAdmin() || (isActiveStaff() && staffRecord().role in ['Admin', 'Manager']);
+    }
+
+    function isStaffOrAdmin() {
+      return isAdmin() || isActiveStaff();
+    }
+
+    // --- Validation Blueprints ---
+    function isValidProduct(data) {
+      return data.keys().hasAll([
+          'name', 'category', 'priceCents', 'description',
+          'tastingNotes', 'imageKey', 'available', 'featured',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'name', 'category', 'priceCents', 'description',
+          'tastingNotes', 'imageKey', 'available', 'featured',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+        data.category in ['Espresso', 'Pour Over', 'Cold Brew', 'Matcha & Tea', 'Pastries'] &&
+        data.priceCents is int && data.priceCents >= 50 && data.priceCents <= 50000 &&
+        data.description is string && data.description.size() >= 4 && data.description.size() <= 320 &&
+        data.tastingNotes is string && data.tastingNotes.size() <= 100 &&
+        data.imageKey is string && data.imageKey.size() >= 1 && data.imageKey.size() <= 120000 &&
+        data.available is bool &&
+        data.featured is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOrderItem(item) {
+      return item is map &&
+        item.keys().hasAll(['productId', 'name', 'quantity', 'unitPriceCents', 'size', 'milk', 'notes']) &&
+        item.keys().hasOnly(['productId', 'name', 'quantity', 'unitPriceCents', 'size', 'milk', 'notes']) &&
+        item.productId is string && item.productId.size() >= 1 && item.productId.size() <= 128 &&
+        item.name is string && item.name.size() >= 1 && item.name.size() <= 80 &&
+        item.quantity is int && item.quantity >= 1 && item.quantity <= 50 &&
+        item.unitPriceCents is int && item.unitPriceCents >= 50 && item.unitPriceCents <= 50500 &&
+        item.size in ['Small', 'Regular', 'Large', 'Standard'] &&
+        item.milk in ['Whole', 'Oat', 'Almond', 'None'] &&
+        item.notes is string && item.notes.size() <= 120;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'orderNumber', 'customerId', 'customerName', 'items',
+          'subtotalCents', 'taxCents', 'tipCents', 'totalCents',
+          'paymentMethod', 'paymentStatus', 'cardLast4',
+          'orderType', 'tableOrPickupNote', 'status',
+          'orderDay', 'orderMonth', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'orderNumber', 'customerId', 'customerName', 'items',
+          'subtotalCents', 'taxCents', 'tipCents', 'totalCents',
+          'paymentMethod', 'paymentStatus', 'cardLast4',
+          'orderType', 'tableOrPickupNote', 'status',
+          'orderDay', 'orderMonth', 'createdAt', 'updatedAt'
+        ]) &&
+        data.orderNumber is string && data.orderNumber.size() >= 6 && data.orderNumber.size() <= 20 &&
+        data.orderNumber.matches('^ORD-[A-Z0-9]{4,12}$') &&
+        data.customerId is string && isValidId(data.customerId) &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 80 &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 20 &&
+        isValidOrderItem(data.items[0]) &&
+        data.subtotalCents is int && data.subtotalCents >= 50 && data.subtotalCents <= 1000000 &&
+        data.taxCents is int && data.taxCents >= 0 && data.taxCents <= 200000 &&
+        data.tipCents is int && data.tipCents >= 0 && data.tipCents <= 200000 &&
+        data.totalCents is int && data.totalCents >= 50 && data.totalCents <= 1400000 &&
+        data.totalCents == data.subtotalCents + data.taxCents + data.tipCents &&
+        data.paymentMethod in ['Card', 'Digital Wallet', 'Counter'] &&
+        (
+          (data.paymentMethod == 'Counter' && data.paymentStatus == 'pending_counter') ||
+          (data.paymentMethod in ['Card', 'Digital Wallet'] && data.paymentStatus == 'paid')
+        ) &&
+        data.cardLast4 is string && data.cardLast4.size() <= 4 &&
+        data.orderType in ['Pickup', 'Dine-In'] &&
+        data.tableOrPickupNote is string && data.tableOrPickupNote.size() <= 80 &&
+        data.status in ['pending', 'preparing', 'ready', 'completed', 'cancelled'] &&
+        data.orderDay is string && data.orderDay.size() == 10 && data.orderDay.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.orderMonth is string && data.orderMonth.size() == 7 && data.orderMonth.matches('^\\d{4}-\\d{2}$') &&
+        data.orderDay[0:7] == data.orderMonth &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStaff(data) {
+      return data.keys().hasAll([
+          'name', 'email', 'role', 'shift', 'hourlyRateCents', 'active', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'name', 'email', 'role', 'shift', 'hourlyRateCents', 'active', 'createdAt', 'updatedAt'
+        ]) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 120 &&
+        data.email == data.email.lower() &&
+        data.role in ['Admin', 'Manager', 'Barista', 'Cashier'] &&
+        data.shift in ['Morning', 'Afternoon', 'Evening', 'Full Day'] &&
+        data.hourlyRateCents is int && data.hourlyRateCents >= 0 && data.hourlyRateCents <= 100000 &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Products (Non-PII public storefront menu)
+    match /products/{productId} {
+      allow get: if isValidId(productId) && ((resource != null && existing().available == true) || isStaffOrAdmin());
+      allow list: if existing().available == true || isStaffOrAdmin();
+      allow create: if isEmailVerified() &&
+        isValidId(productId) &&
+        isValidProduct(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdminOrManager();
+      allow update: if isEmailVerified() &&
+        isValidId(productId) &&
+        isValidProduct(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isAdminOrManager() && (
+          // Action: Edit full product details
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'category', 'priceCents', 'description',
+            'tastingNotes', 'imageKey', 'available', 'featured', 'updatedAt'
+          ]) ||
+          // Action: Quick toggle availability or featured flag
+          incoming().diff(existing()).affectedKeys().hasOnly(['available', 'featured', 'updatedAt'])
+        );
+      allow delete: if isEmailVerified() && isValidId(productId) && isAdminOrManager();
+    }
+
+    // 2. Orders (Customer orders & in-app payment records)
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && isSignedIn() && (existing().customerId == request.auth.uid || isStaffOrAdmin());
+      allow list: if isSignedIn() && (existing().customerId == request.auth.uid || isStaffOrAdmin());
+      allow create: if isEmailVerified() &&
+        isValidId(orderId) &&
+        isValidOrder(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          (incoming().customerId == request.auth.uid && incoming().status == 'pending') ||
+          isStaffOrAdmin()
+        );
+      allow update: if isEmailVerified() &&
+        isValidId(orderId) &&
+        isValidOrder(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().customerId == existing().customerId &&
+        isStaffOrAdmin() &&
+        (
+          // Action: Admin status or payment correction (including terminal overrides)
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentStatus', 'tableOrPickupNote', 'updatedAt'])) ||
+          // Action: Staff progression of non-terminal orders
+          (
+            existing().status != 'completed' &&
+            existing().status != 'cancelled' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentStatus', 'updatedAt'])
+          )
+        );
+      allow delete: if isEmailVerified() && isValidId(orderId) && isAdmin();
+    }
+
+    // 3. Staff & Roles (PII isolated to Admins, Managers, and self-lookup)
+    match /staff/{staffId} {
+      allow get: if isValidId(staffId) && (
+        isAdminOrManager() ||
+        (hasVerifiedEmail() && (
+          staffId == normalizedEmailKey() ||
+          (resource != null && existing().email == request.auth.token.email.lower())
+        ))
+      );
+      allow list: if isAdminOrManager();
+      allow create: if isEmailVerified() &&
+        isValidId(staffId) &&
+        isValidStaff(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdminOrManager() &&
+        (isAdmin() || incoming().role != 'Admin');
+      allow update: if isEmailVerified() &&
+        isValidId(staffId) &&
+        isValidStaff(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().email == existing().email &&
+        incoming().updatedAt == request.time &&
+        isAdminOrManager() &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'shift', 'hourlyRateCents', 'active', 'updatedAt'])) ||
+          (existing().role != 'Admin' && incoming().role != 'Admin' && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'shift', 'hourlyRateCents', 'active', 'updatedAt']))
+        );
+      allow delete: if isEmailVerified() && isValidId(staffId) && (isAdmin() || (isAdminOrManager() && existing().role != 'Admin'));
+    }
+
+    // 4. Explicit Admin Grants (Owner-managed)
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if hasVerifiedEmail() && request.auth.token.email.lower() == 'ndaro0761@gmail.com' && isValidId(userId);
+    }
+  }
+}

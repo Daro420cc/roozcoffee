@@ -1,0 +1,8 @@
+{
+  "name": "Rozz Coffee",
+  "description": "Specialty coffee shop ordering, in-app payment checkout, and integrated admin dashboard for daily/monthly sales analytics, menu management, and staff roles.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

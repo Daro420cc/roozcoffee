@@ -1,0 +1,264 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "A coffee shop menu item available for customer ordering.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Display name of the coffee, tea, or pastry item."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Espresso", "Pour Over", "Cold Brew", "Matcha & Tea", "Pastries"],
+          "description": "Menu category for customer filtering."
+        },
+        "priceCents": {
+          "type": "integer",
+          "description": "Base price in cents (e.g. 550 for $5.50)."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 320,
+          "description": "Short editorial description of the drink or pastry."
+        },
+        "tastingNotes": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Comma-separated flavor notes or origin."
+        },
+        "imageKey": {
+          "type": "string",
+          "maxLength": 120000,
+          "description": "Preset visual key, uploaded thumbnail data URI, or image URL for the product card."
+        },
+        "available": {
+          "type": "boolean",
+          "description": "Whether the product is currently in stock and visible to customers."
+        },
+        "featured": {
+          "type": "boolean",
+          "description": "Whether the product is highlighted as a signature item."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-modified timestamp."
+        }
+      },
+      "required": [
+        "name",
+        "category",
+        "priceCents",
+        "description",
+        "tastingNotes",
+        "imageKey",
+        "available",
+        "featured",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "A customer coffee shop order with itemized drinks/pastries and payment state.",
+      "type": "object",
+      "properties": {
+        "orderNumber": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 20,
+          "pattern": "^ORD-[A-Z0-9]{4,12}$",
+          "description": "Human-readable order code."
+        },
+        "customerId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Authenticated customer UID."
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "First name or pickup name on the cup."
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded list of ordered items (1 to 20 line items)."
+        },
+        "subtotalCents": {
+          "type": "integer",
+          "description": "Subtotal in cents."
+        },
+        "taxCents": {
+          "type": "integer",
+          "description": "Tax in cents."
+        },
+        "tipCents": {
+          "type": "integer",
+          "description": "Tip in cents."
+        },
+        "totalCents": {
+          "type": "integer",
+          "description": "Total charged amount in cents."
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["Card", "Digital Wallet", "Counter"],
+          "description": "Payment instrument selected in-app."
+        },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["paid", "pending_counter"],
+          "description": "Payment settlement state."
+        },
+        "cardLast4": {
+          "type": "string",
+          "maxLength": 4,
+          "description": "Masked last 4 digits for card receipts."
+        },
+        "orderType": {
+          "type": "string",
+          "enum": ["Pickup", "Dine-In"],
+          "description": "Fulfillment mode."
+        },
+        "tableOrPickupNote": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Table number or pickup instructions."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "preparing", "ready", "completed", "cancelled"],
+          "description": "Order preparation lifecycle status."
+        },
+        "orderDay": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Local calendar day YYYY-MM-DD for daily sales metrics."
+        },
+        "orderMonth": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^\\d{4}-\\d{2}$",
+          "description": "Local calendar month YYYY-MM for monthly sales metrics."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "orderNumber",
+        "customerId",
+        "customerName",
+        "items",
+        "subtotalCents",
+        "taxCents",
+        "tipCents",
+        "totalCents",
+        "paymentMethod",
+        "paymentStatus",
+        "cardLast4",
+        "orderType",
+        "tableOrPickupNote",
+        "status",
+        "orderDay",
+        "orderMonth",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Coffee shop team member and their operational role.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Full name of the staff member."
+        },
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 120,
+          "description": "Google account email used for role verification."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["Admin", "Manager", "Barista", "Cashier"],
+          "description": "Assigned role governing dashboard permissions."
+        },
+        "shift": {
+          "type": "string",
+          "enum": ["Morning", "Afternoon", "Evening", "Full Day"],
+          "description": "Primary shift assignment."
+        },
+        "hourlyRateCents": {
+          "type": "integer",
+          "description": "Hourly wage in cents."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether the staff member currently has active access."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "name",
+        "email",
+        "role",
+        "shift",
+        "hourlyRateCents",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Public coffee shop menu catalog managed by Admins and Managers."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer orders and in-app payment records."
+    },
+    "/staff/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Staff roster and role-based access records keyed by normalized email."
+    }
+  }
+}
